@@ -18,3 +18,6 @@ config main 'main'
 	option usage_stats_nvram_save '1'
 	option usage_stats_nvram_interval '300'
 	option testcase_collect '0'
+	# FM350-GL: use sms_tool_q for AT polling instead of tom_modem,
+	# which is known to misread FM350 AT responses and show status NO.
+	option at_tool '1'

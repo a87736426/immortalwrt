@@ -4,6 +4,13 @@ luci-base
 luci-ssl
 luci-compat
 luci-i18n-base-zh-cn
+
+# ---------- LuCI themes (switch in System > System > Language & Theme) ----------
+luci-theme-argon
+luci-theme-material
+luci-theme-footstrap
+luci-theme-bootstrap
+
 firewall4
 nftables-json
 kmod-nft-core
@@ -38,6 +45,7 @@ iwinfo
 qmodem
 luci-app-qmodem-next
 luci-i18n-qmodem-next-zh-cn
+sms-tool_q
 sms-forwarder-next
 kmod-usb-core
 kmod-usb2

@@ -8,8 +8,20 @@ uci set firewall.@defaults[0].flow_offloading_hw='0'
 uci set qmodem.main.enable_dial='1'
 uci set qmodem.main.try_preset_usb='1'
 uci set qmodem.main.enable_usb_scan='1'
+# FM350-GL needs sms_tool_q for AT polling; tom_modem misreads its
+# AT responses and leaves the connection status stuck at NO.
+uci set qmodem.main.at_tool='1'
+
+# Keep SMS forwarder from grabbing the modem AT port by default.
+uci set sms_forwarder.sms_forward.enable='0' 2>/dev/null
+/etc/init.d/sms_forwarder disable >/dev/null 2>&1
+
+# Default to the Argon theme (others remain selectable in LuCI)
+uci set luci.main.mediaurlbase='/luci-static/argon' 2>/dev/null
 
 uci commit firewall
 uci commit qmodem
+uci commit sms_forwarder 2>/dev/null
+uci commit luci 2>/dev/null
 
 exit 0
