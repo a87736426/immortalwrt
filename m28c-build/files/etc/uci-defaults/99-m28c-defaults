@@ -1,0 +1,15 @@
+#!/bin/sh
+# One-time defaults for M28C firmware.
+# OAF relies on the normal netfilter path, so flow offloading must stay off.
+uci set firewall.@defaults[0].flow_offloading='0'
+uci set firewall.@defaults[0].flow_offloading_hw='0'
+
+# QModem auto-dial (in case the shipped config was replaced on upgrade)
+uci set qmodem.main.enable_dial='1'
+uci set qmodem.main.try_preset_usb='1'
+uci set qmodem.main.enable_usb_scan='1'
+
+uci commit firewall
+uci commit qmodem
+
+exit 0

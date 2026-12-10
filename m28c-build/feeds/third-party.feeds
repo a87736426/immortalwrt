@@ -1,0 +1,5 @@
+# Cellular modem discovery / dialing / management (FM350-GL is in the support list)
+src-git qmodem https://github.com/FUjr/QModem.git;main
+
+# OAF / OpenAppFilter - application based behavior management
+src-git openappfilter https://github.com/destan19/OpenAppFilter.git;master

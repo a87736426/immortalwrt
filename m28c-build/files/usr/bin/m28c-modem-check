@@ -1,0 +1,26 @@
+#!/bin/sh
+# Quick diagnostics for M28C 5G / Wi-Fi setup.
+echo "=== USB devices ==="
+lsusb 2>/dev/null || cat /proc/bus/usb/devices 2>/dev/null
+echo
+echo "=== AT serial ports ==="
+ls -l /dev/ttyUSB* /dev/ttyACM* 2>/dev/null || echo "no AT ports found"
+echo
+echo "=== Network interfaces ==="
+ip -br link 2>/dev/null || ifconfig -a
+echo
+echo "=== IPv4 routes ==="
+ip -4 route 2>/dev/null || route -n
+echo
+echo "=== QModem config ==="
+uci show qmodem 2>/dev/null || echo "qmodem not installed"
+echo
+echo "=== QModem scan ==="
+if [ -x /usr/share/qmodem/modem_scan.sh ]; then
+  /usr/share/qmodem/modem_scan.sh scan
+else
+  echo "modem_scan.sh not found"
+fi
+echo
+echo "=== Wi-Fi ==="
+iwinfo 2>/dev/null || echo "iwinfo not installed"

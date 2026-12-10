@@ -1,0 +1,74 @@
+# ---------- Base system / LuCI ----------
+luci
+luci-base
+luci-ssl
+luci-compat
+luci-i18n-base-zh-cn
+firewall4
+nftables-json
+kmod-nft-core
+kmod-nft-nat
+kmod-nft-fib
+kmod-tcp-bbr
+ttyd
+luci-app-ttyd
+curl
+wget-ssl
+ca-certificates
+ip-full
+tc-full
+ethtool
+usbutils
+pciutils
+htop
+nano
+
+# OAF needs plain netfilter path; do not build flow offloading
+-kmod-nft-offload
+
+# ---------- Wi-Fi: AIC8800 (onboard SDIO + USB adapter) ----------
+kmod-aic8800-sdio
+aic8800-sdio-firmware
+kmod-aic8800-usb
+aic8800-usb-firmware
+wpad-openssl
+iwinfo
+
+# ---------- 5G modem management: QModem (FM350-GL / RM500Q / RM520N / SIM8200EA) ----------
+qmodem
+luci-app-qmodem-next
+luci-i18n-qmodem-next-zh-cn
+sms-forwarder-next
+kmod-usb-core
+kmod-usb2
+kmod-usb3
+kmod-usb-storage
+block-mount
+kmod-usb-serial
+kmod-usb-serial-option
+kmod-usb-serial-wwan
+kmod-usb-serial-qualcomm
+kmod-usb-acm
+kmod-usb-wdm
+kmod-usb-net
+kmod-usb-net-rndis
+kmod-usb-net-cdc-ether
+kmod-usb-net-cdc-ncm
+kmod-usb-net-huawei-cdc-ncm
+kmod-usb-net-cdc-mbim
+kmod-usb-net-qmi-wwan
+uqmi
+umbim
+comgt
+comgt-ncm
+wwan
+luci-proto-qmi
+luci-proto-mbim
+
+# ---------- OAF / App Filter (behavior management) ----------
+luci-app-oaf
+appfilter
+kmod-oaf
+
+# ---------- Hardware ----------
+kmod-hwmon-pwmfan

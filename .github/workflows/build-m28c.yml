@@ -1,0 +1,125 @@
+name: Build M28C firmware (AIC8800 + OAF + QModem/FM350)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - m28c-custom
+    paths:
+      - '.github/workflows/build-m28c.yml'
+      - 'm28c-build/**'
+
+permissions:
+  contents: write
+
+env:
+  TZ: Asia/Shanghai
+  PROJECT_DIR: ${{ github.workspace }}/m28c-build
+  OPENWRT_DIR: ${{ github.workspace }}/workdir/immortalwrt
+  SOURCE_REPO: https://github.com/a87736426/immortalwrt.git
+  SOURCE_REF: master
+
+jobs:
+  build:
+    name: Build widora_mangopi-m28c
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout build config
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
+          docker system prune -af || true
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses-dev libssl-dev python3 python3-setuptools \
+            python3-pyelftools rsync swig unzip zlib1g-dev file wget curl ccache \
+            libelf-dev dwarves zstd zip tar xz-utils jq
+
+      - name: Clone ImmortalWrt source
+        run: |
+          mkdir -p "$(dirname "$OPENWRT_DIR")"
+          git init "$OPENWRT_DIR"
+          cd "$OPENWRT_DIR"
+          git remote add origin "$SOURCE_REPO"
+          git fetch --depth=1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+          git log --oneline -1
+          grep -n 'widora_mangopi-m28c' target/linux/rockchip/image/armv8.mk
+
+      - name: Restore download and ccache caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.OPENWRT_DIR }}/dl
+            ${{ env.OPENWRT_DIR }}/.ccache
+          key: m28c-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            m28c-${{ runner.os }}-
+
+      - name: Add feeds and install packages
+        run: |
+          chmod +x "$PROJECT_DIR"/scripts/*.sh
+          "$PROJECT_DIR/scripts/add-feeds.sh" "$OPENWRT_DIR"
+          cd "$OPENWRT_DIR"
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Stage rootfs overlay
+        run: "$PROJECT_DIR/scripts/stage-overlay.sh" "$OPENWRT_DIR"
+
+      - name: Generate .config
+        run: |
+          "$PROJECT_DIR/scripts/generate-config.sh" "$OPENWRT_DIR" "$PROJECT_DIR/configs"
+          cd "$OPENWRT_DIR"
+          make defconfig
+          grep -E 'CONFIG_TARGET_rockchip|CONFIG_TARGET_PROFILE|CONFIG_PACKAGE_(qmodem|luci-app-qmodem-next|luci-app-oaf|kmod-oaf|kmod-aic8800-sdio|kmod-aic8800-usb)' .config || true
+
+      - name: Download source archives
+        run: |
+          cd "$OPENWRT_DIR"
+          make download -j"$(nproc)" || make download -j1 V=s
+
+      - name: Build firmware
+        run: |
+          cd "$OPENWRT_DIR"
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p artifacts
+          cp "$OPENWRT_DIR/.config" artifacts/config.build
+          cp -a "$OPENWRT_DIR/bin/targets" artifacts/
+          if [ -d "$OPENWRT_DIR/bin/packages" ]; then cp -a "$OPENWRT_DIR/bin/packages" artifacts/; fi
+          find artifacts -type f \( -name '*m28c*' -o -name 'sha256sums' -o -name '*.manifest' \) | sort | head -80
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: m28c-firmware-${{ github.run_number }}
+          path: artifacts/
+          retention-days: 30
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: m28c-${{ github.run_number }}
+          name: MangoPi M28C 定制固件 #${{ github.run_number }}
+          body: |
+            MangoPi M28C (RK3528) ImmortalWrt 固件
+            已集成：AIC8800 Wi-Fi、OAF 应用过滤、QModem 5G 模组管理（含 FM350-GL）、插卡自动拨号。
+            刷机前请阅读仓库中的 m28c-build/README.md，FM350 兼容性需实机验证。
+          files: |
+            artifacts/targets/rockchip/armv8/*.img.gz
+            artifacts/config.build
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Keep USB cellular modems / hubs awake to reduce RNDIS link flapping.
+[ "$ACTION" = "add" ] || exit 0
+[ -n "${DEVPATH:-}" ] || exit 0
+echo -1 > "/sys${DEVPATH}/power/autosuspend" 2>/dev/null || true
+exit 0

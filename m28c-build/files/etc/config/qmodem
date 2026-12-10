@@ -1,0 +1,20 @@
+# QModem: auto-dial when a USB 5G module and SIM card are detected.
+# APN is left empty on purpose: QModem tries preset/auto APN first.
+# If your carrier needs a fixed APN, edit the generated modem-device section in LuCI.
+config main 'main'
+	option enable_dial '1'
+	option try_preset_usb '1'
+	option try_preset_pcie '0'
+	option enable_usb_scan '1'
+	option enable_pcie_scan '0'
+	option scan_delay '0'
+	option start_delay '0'
+	option scan_log_level 'info'
+	option scan_workers '4'
+	option at_probe_workers '4'
+	option hotplug_add_delay '5'
+	option add_retry_delay '5'
+	option add_retry_max '6'
+	option usage_stats_nvram_save '1'
+	option usage_stats_nvram_interval '300'
+	option testcase_collect '0'
