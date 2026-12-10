@@ -74,7 +74,8 @@ jobs:
           ./scripts/feeds install -a
 
       - name: Stage rootfs overlay
-        run: "$PROJECT_DIR/scripts/stage-overlay.sh" "$OPENWRT_DIR"
+        run: |
+          "$PROJECT_DIR/scripts/stage-overlay.sh" "$OPENWRT_DIR"
 
       - name: Generate .config
         run: |
