@@ -62,12 +62,32 @@ jobs:
           CONFIG_VERSION_DIST="ImmortalWrt-M28C"
           CONFIG_VERSION_CODE="m28c-qmodem"
           CONFIG_VERSION_REPO="https://github.com/a87736426/immortalwrt"
+
+          # Web admin UI - MISSING before; this is why LuCI backend never appeared
+          CONFIG_PACKAGE_luci=y
+          CONFIG_PACKAGE_luci-mod-admin-full=y
+          CONFIG_PACKAGE_uhttpd=y
+          CONFIG_PACKAGE_dropbear=y
+          CONFIG_PACKAGE_luci-theme-bootstrap=y
+          CONFIG_PACKAGE_luci-theme-argon=y
           EOF
           make defconfig
           echo "=== selected target ==="
           grep -E '^CONFIG_TARGET_rockchip|^CONFIG_TARGET_rockchip_armv8_DEVICE' .config
-          echo "=== selected custom packages ==="
+          echo "=== verify REQUIRED packages (FAIL if missing) ==="
+          for p in luci uhttpd dropbear luci-theme-bootstrap; do
+            grep -qx "CONFIG_PACKAGE_${p}=y" .config || { echo "FATAL: CONFIG_PACKAGE_${p} was NOT selected - abort build"; exit 1; }
+            echo "OK: CONFIG_PACKAGE_${p}=y"
+          done
+          echo "=== selected custom packages (informational) ==="
           grep -E '^(CONFIG_PACKAGE_(qmodem|luci-app-qmodem-next|kmod-qmi_wwan_q|luci-theme-argon|luci-theme-material|luci-theme-bootstrap|ddnsto|luci-app-ddnsto|nlbwmon|luci-app-nlbwmon|luci-lib-chartjs|kmod-aic8800-sdio|aic8800-sdio-firmware|rpcd-mod-ucode|kmod-hwmon-pwmfan))=' .config || true
+
+      - name: Preset root password to admin
+        run: |
+          # base-files is always installed into the image; patch its shadow directly
+          sed -i 's|^root:.*|root:$1$m28c$ELY9Hygo3U8EsAdpQ1e1p0:0:99999:7:::$|' package/base-files/files/etc/shadow
+          echo "=== patched shadow (root password = admin) ==="
+          cat package/base-files/files/etc/shadow
 
       - name: Download sources
         run: make download -j8
@@ -119,6 +139,8 @@ jobs:
           echo "=== firmware to upload ==="
           ls -lh firmware/
           test -n "$(find firmware -type f -name '*.img*' -print -quit)" || { echo "NO_FIRMWARE_IMAGE"; exit 1; }
+          echo "=== FINAL CHECK: luci must be in .config ==="
+          grep -qx 'CONFIG_PACKAGE_luci=y' .config && echo "LUCI_CONFIRMED" || { echo "FATAL: LUCI_MISSING"; exit 1; }
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
@@ -130,13 +152,15 @@ jobs:
 
       - name: Prepare release info
         run: |
-          echo "### ImmortalWrt · MangoPi M28C (RK3528)" > release-note.md
+          echo "### ImmortalWrt M28C (Rockchip RK3528)" > release-note.md
           echo "" >> release-note.md
           echo "分支: \`m28c-qmodem\` · 提交: \`${GITHUB_SHA:0:7}\` · 构建: #${GITHUB_RUN_NUMBER}" >> release-note.md
           echo "" >> release-note.md
-          echo "内置: QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、PWM 风扇调速、argon/material/bootstrap 主题、ddnsto、网络看板 (nlbwmon)。" >> release-note.md
+          echo "本次修复: LuCI Web 后台 (luci/uhttpd/dropbear/主题) 已真正编入固件；root 密码预置为 \`admin\`（SSH 同样用 admin）。" >> release-note.md
           echo "" >> release-note.md
-          echo "烧录: 首次用 factory 镜像，后续升级用 sysupgrade 镜像。默认无线 SSID \`MangoPi-M28C\`（开放网络）。" >> release-note.md
+          echo "内置: LuCI 管理界面、QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、PWM 风扇调速、argon/bootstrap 主题、ddnsto、网络看板 (nlbwmon)。" >> release-note.md
+          echo "" >> release-note.md
+          echo "烧录: 首次用 factory 镜像，后续升级用 sysupgrade 镜像。默认无线 SSID \`MangoPi-M28C\`（开放网络）—— 能进后台后请尽快设置 WiFi 加密并修改密码。" >> release-note.md
           cat release-note.md
 
       - name: Publish release
