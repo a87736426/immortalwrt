@@ -1,0 +1,117 @@
+'use strict';
+/*
+ * MangoPi M28C PWM fan backend.
+ * The pwm-fan driver exposes a hwmon device named "pwmfan" with pwm1 (0-255)
+ * and a thermal cooling device. While the thermal zone is enabled its governor
+ * rewrites pwm1 on every temperature change, so manual values would be lost.
+ * Manual mode therefore disables the soc-thermal zone before writing pwm1;
+ * auto mode re-enables it and hands control back to the governor.
+ */
+import { glob, readfile, writefile } from 'fs';
+
+function find_zone() {
+	for (let path in glob('/sys/class/thermal/thermal_zone*')) {
+		if (trim(readfile(`${path}/type`) ?? '') == 'soc-thermal')
+			return path;
+	}
+	return null;
+}
+
+function find_hwmon() {
+	for (let path in glob('/sys/class/hwmon/hwmon*')) {
+		if (trim(readfile(`${path}/name`) ?? '') == 'pwmfan')
+			return path;
+	}
+	return null;
+}
+
+/* cooling-levels is an array of big-endian u32 device-tree cells. */
+function cooling_levels() {
+	let levels = [];
+	let raw = readfile('/sys/firmware/devicetree/base/pwm-fan/cooling-levels');
+	if (raw == null || length(raw) % 4)
+		return levels;
+	for (let offset = 0; offset < length(raw); offset += 4)
+		levels.push((ord(raw, offset) << 24) | (ord(raw, offset + 1) << 16) |
+			(ord(raw, offset + 2) << 8) | ord(raw, offset + 3));
+	return levels;
+}
+
+function fan_stage(pwm, levels) {
+	if (pwm == null)
+		return null;
+	for (let i = 0; i < length(levels); i++)
+		if (levels[i] == pwm)
+			return i;
+	return null;
+}
+
+return {
+	'm28c.fan': {
+		status: {
+			call: function() {
+				let zone = find_zone();
+				let hwmon = find_hwmon();
+				let temperature = null;
+				let pwm = null;
+				let mode = null;
+
+				if (zone) {
+					let t = trim(readfile(`${zone}/temp`) ?? '');
+					if (match(t, /^-?[0-9]+$/))
+						temperature = int(t, 10);
+					let m = trim(readfile(`${zone}/mode`) ?? '');
+					if (m)
+						mode = m;
+				}
+				if (hwmon) {
+					let p = trim(readfile(`${hwmon}/pwm1`) ?? '');
+					if (match(p, /^[0-9]+$/)) {
+						pwm = int(p, 10);
+						if (pwm < 0 || pwm > 255)
+							pwm = null;
+					}
+				}
+
+				return {
+					temperature: temperature,
+					pwm: pwm,
+					mode: mode,
+					stage: fan_stage(pwm, cooling_levels())
+				};
+			}
+		},
+
+		set_level: {
+			call: function(req) {
+				let raw = sprintf('%s', req?.level ?? '');
+				if (!match(raw, /^[0-9]$/))
+					return { success: false, error: 'invalid level' };
+
+				let level = int(raw, 10);
+				let levels = cooling_levels();
+				let hwmon = find_hwmon();
+				let zone = find_zone();
+
+				if (!hwmon || !zone || level >= length(levels))
+					return { success: false, error: 'fan unavailable' };
+
+				writefile(`${zone}/mode`, 'disabled\n');
+				writefile(`${hwmon}/pwm1`, sprintf('%d\n', levels[level]));
+
+				return { success: true, level: level, pwm: levels[level] };
+			}
+		},
+
+		set_auto: {
+			call: function() {
+				let zone = find_zone();
+				if (!zone)
+					return { success: false, error: 'thermal zone unavailable' };
+
+				writefile(`${zone}/mode`, 'enabled\n');
+				return { success: true };
+			}
+		}
+	}
+};

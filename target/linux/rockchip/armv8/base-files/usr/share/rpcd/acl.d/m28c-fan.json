@@ -1,0 +1,15 @@
+{
+	"m28c-fan": {
+		"description": "Read and control the MangoPi M28C PWM fan",
+		"read": {
+			"ubus": {
+				"m28c.fan": [ "status" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"m28c.fan": [ "set_level", "set_auto" ]
+			}
+		}
+	}
+}

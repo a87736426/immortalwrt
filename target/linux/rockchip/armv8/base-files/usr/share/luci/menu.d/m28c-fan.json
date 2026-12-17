@@ -1,0 +1,13 @@
+{
+	"admin/status/m28c-fan": {
+		"title": "风扇调速",
+		"order": 8,
+		"action": {
+			"type": "view",
+			"path": "status/m28c-fan"
+		},
+		"depends": {
+			"acl": [ "m28c-fan" ]
+		}
+	}
+}
