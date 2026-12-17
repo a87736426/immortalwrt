@@ -77,6 +77,10 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.cleanup }}" = "true" ]; then
             make clean || true
           fi
+          # Pre-build the bootloader chain serially. On this target a parallel
+          # build can reach the rockchip image recipe before u-boot/ATF blobs
+          # are staged, leaving mangopi-m28c-rk3528-u-boot-rockchip.bin missing.
+          make -j1 package/boot/arm-trusted-firmware-rockchip/compile package/boot/uboot-rockchip/compile V=s || true
           make -j$(nproc) || make -j1 V=s
 
       - name: Collect artifacts
