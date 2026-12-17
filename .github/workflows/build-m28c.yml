@@ -84,10 +84,16 @@ jobs:
 
       - name: Preset root password to admin
         run: |
-          # base-files is always installed into the image; patch its shadow directly
-          sed -i 's|^root:.*|root:$1$m28c$ELY9Hygo3U8EsAdpQ1e1p0:0:99999:7:::$|' package/base-files/files/etc/shadow
+          # Rewrite root's shadow entry as a canonical 9-field line:
+          #   user : md5crypt(admin) : lastchg : min : max : warn : inactive : expire : flag
+          # Field 2 is the hash of "admin"; expire/flag must stay EMPTY.
+          # Do NOT append a stray '$' or shift fields - that locks the account out.
+          sed -i 's|^root:.*|root:$1$m28c$ELY9Hygo3U8EsAdpQ1e1p0:0:0:99999:7:::|' package/base-files/files/etc/shadow
           echo "=== patched shadow (root password = admin) ==="
           cat package/base-files/files/etc/shadow
+          FIELDS=$(awk -F: '/^root:/{print NF}' package/base-files/files/etc/shadow)
+          echo "root shadow field count: $FIELDS (expect 9)"
+          [ "$FIELDS" = "9" ] || { echo "FATAL: bad shadow field count - abort"; exit 1; }
 
       - name: Download sources
         run: make download -j8
