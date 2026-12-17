@@ -63,24 +63,59 @@ jobs:
           CONFIG_VERSION_CODE="m28c-qmodem"
           CONFIG_VERSION_REPO="https://github.com/a87736426/immortalwrt"
 
-          # Web admin UI - MISSING before; this is why LuCI backend never appeared
+          # ---- Web admin UI (base) ----
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-mod-admin-full=y
           CONFIG_PACKAGE_uhttpd=y
           CONFIG_PACKAGE_dropbear=y
           CONFIG_PACKAGE_luci-theme-bootstrap=y
           CONFIG_PACKAGE_luci-theme-argon=y
+
+          # ---- Chinese language (Simplified) ----
+          CONFIG_LUCI_LANG_zh_Hans=y
+          CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+          CONFIG_PACKAGE_luci-i18n-diskman-zh-cn=y
+          CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y
+          CONFIG_PACKAGE_luci-i18n-nlbwmon-zh-cn=y
+
+          # ---- Disk management ----
+          CONFIG_PACKAGE_luci-app-diskman=y
+          CONFIG_PACKAGE_parted=y
+          CONFIG_PACKAGE_e2fsprogs=y
+          CONFIG_PACKAGE_dosfstools=y
+          CONFIG_PACKAGE_ntfs-3g=y
+
+          # ---- TTYD web terminal ----
+          CONFIG_PACKAGE_luci-app-ttyd=y
+          CONFIG_PACKAGE_ttyd=y
+
+          # ---- Bandwidth monitor ----
+          CONFIG_PACKAGE_luci-app-nlbwmon=y
+          CONFIG_PACKAGE_nlbwmon=y
+
+          # ---- Original custom packages ----
+          CONFIG_PACKAGE_qmodem=y
+          CONFIG_PACKAGE_luci-app-qmodem-next=y
+          CONFIG_PACKAGE_aic8800-sdio-firmware=y
+          CONFIG_PACKAGE_kmod-aic8800-sdio=y
+          CONFIG_PACKAGE_kmod-hwmon-pwmfan=y
+          CONFIG_PACKAGE_ddnsto=y
+          CONFIG_PACKAGE_luci-app-ddnsto=y
           EOF
           make defconfig
           echo "=== selected target ==="
           grep -E '^CONFIG_TARGET_rockchip|^CONFIG_TARGET_rockchip_armv8_DEVICE' .config
           echo "=== verify REQUIRED packages (FAIL if missing) ==="
-          for p in luci uhttpd dropbear luci-theme-bootstrap; do
+          for p in luci uhttpd dropbear luci-theme-bootstrap \
+                   luci-i18n-base-zh-cn \
+                   luci-app-diskman luci-i18n-diskman-zh-cn \
+                   luci-app-ttyd luci-i18n-ttyd-zh-cn \
+                   luci-app-nlbwmon luci-i18n-nlbwmon-zh-cn; do
             grep -qx "CONFIG_PACKAGE_${p}=y" .config || { echo "FATAL: CONFIG_PACKAGE_${p} was NOT selected - abort build"; exit 1; }
             echo "OK: CONFIG_PACKAGE_${p}=y"
           done
           echo "=== selected custom packages (informational) ==="
-          grep -E '^(CONFIG_PACKAGE_(qmodem|luci-app-qmodem-next|kmod-qmi_wwan_q|luci-theme-argon|luci-theme-material|luci-theme-bootstrap|ddnsto|luci-app-ddnsto|nlbwmon|luci-app-nlbwmon|luci-lib-chartjs|kmod-aic8800-sdio|aic8800-sdio-firmware|rpcd-mod-ucode|kmod-hwmon-pwmfan))=' .config || true
+          grep -E '^(CONFIG_PACKAGE_(qmodem|luci-app-qmodem-next|kmod-qmi_wwan_q|luci-theme-argon|luci-theme-material|luci-theme-bootstrap|ddnsto|luci-app-ddnsto|nlbwmon|luci-app-nlbwmon|luci-lib-chartjs|kmod-aic8800-sdio|aic8800-sdio-firmware|rpcd-mod-ucode|kmod-hwmon-pwmfan|luci-app-diskman|luci-app-ttyd|ttyd|parted|e2fsprogs|dosfstools|ntfs-3g|luci-i18n-base-zh-cn))=' .config || true
 
       - name: Preset root password to admin
         run: |
@@ -94,6 +129,21 @@ jobs:
           FIELDS=$(awk -F: '/^root:/{print NF}' package/base-files/files/etc/shadow)
           echo "root shadow field count: $FIELDS (expect 9)"
           [ "$FIELDS" = "9" ] || { echo "FATAL: bad shadow field count - abort"; exit 1; }
+
+      - name: Set LuCI default language to Simplified Chinese
+        run: |
+          # uci-defaults run once on first boot, before the web UI starts.
+          mkdir -p files/etc/uci-defaults
+          cat > files/etc/uci-defaults/99-luci-lang-zh-cn <<'EOF'
+          #!/bin/sh
+          [ -e /etc/config/luci ] || exit 0
+          uci set luci.main.lang='zh-cn'
+          uci commit luci
+          exit 0
+          EOF
+          chmod +x files/etc/uci-defaults/99-luci-lang-zh-cn
+          echo "=== uci-defaults language script ==="
+          cat files/etc/uci-defaults/99-luci-lang-zh-cn
 
       - name: Download sources
         run: make download -j8
@@ -162,9 +212,11 @@ jobs:
           echo "" >> release-note.md
           echo "分支: \`m28c-qmodem\` · 提交: \`${GITHUB_SHA:0:7}\` · 构建: #${GITHUB_RUN_NUMBER}" >> release-note.md
           echo "" >> release-note.md
-          echo "本次修复: LuCI Web 后台 (luci/uhttpd/dropbear/主题) 已真正编入固件；root 密码预置为 \`admin\`（SSH 同样用 admin）。" >> release-note.md
+          echo "本次更新: 修复 shadow 字段损坏导致的 admin 登录失败；新增简体中文语言包并设为默认语言。" >> release-note.md
           echo "" >> release-note.md
-          echo "内置: LuCI 管理界面、QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、PWM 风扇调速、argon/bootstrap 主题、ddnsto、网络看板 (nlbwmon)。" >> release-note.md
+          echo "内置应用: LuCI 管理界面(默认简体中文)、磁盘管理 (diskman + parted/ntfs-3g)、TTYD 网页终端、带宽监控 (nlbwmon)、QModem (JS UI + qmi_wwan_q RawIP)、ddnsto、AIC8800 SDIO 驱动+固件、PWM 风扇调速、argon/bootstrap 主题。" >> release-note.md
+          echo "" >> release-note.md
+          echo "登录: 账号 \`root\` / 密码 \`admin\`（SSH 同样用 admin）。" >> release-note.md
           echo "" >> release-note.md
           echo "烧录: 首次用 factory 镜像，后续升级用 sysupgrade 镜像。默认无线 SSID \`MangoPi-M28C\`（开放网络）—— 能进后台后请尽快设置 WiFi 加密并修改密码。" >> release-note.md
           cat release-note.md
