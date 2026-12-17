@@ -1,0 +1,48 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# First-boot: enable the on-board AIC8800 SDIO Wi-Fi on Widora MangoPi M28C.
+
+[ "$(board_name 2>/dev/null)" = "widora,mangopi-m28c" ] || exit 0
+
+# Generate a wireless config if netifd has not done so yet.
+[ -s /etc/config/wireless ] || wifi detect > /etc/config/wireless 2>/dev/null
+
+# Fallback in case the SDIO driver is still probing during first boot.
+if ! grep -q 'wifi-device' /etc/config/wireless 2>/dev/null; then
+	cat >> /etc/config/wireless <<'EOF'
+
+config wifi-device 'radio0'
+	option type 'mac80211'
+	option phy 'phy0'
+	option channel 'auto'
+	option country 'CN'
+	option disabled '0'
+
+config wifi-iface 'default_radio0'
+	option device 'radio0'
+	option network 'lan'
+	option mode 'ap'
+	option ssid 'MangoPi-M28C'
+	option encryption 'none'
+EOF
+	uci commit wireless
+	exit 0
+fi
+
+# Un-disable every radio detected by wifi(1) and apply sane defaults.
+for dev in $(uci -q show wireless | sed -n 's/^wireless\.@wifi-device\[\([0-9]*\)\]=.*/\1/p'); do
+	uci -q delete "wireless.@wifi-device[$dev].disabled"
+	uci -q set "wireless.@wifi-device[$dev].country=CN"
+	uci -q set "wireless.@wifi-device[$dev].channel=auto"
+done
+
+for iface in $(uci -q show wireless | sed -n 's/^wireless\.@wifi-iface\[\([0-9]*\)\]=.*/\1/p'); do
+	uci -q set "wireless.@wifi-iface[$iface].network=lan"
+	uci -q set "wireless.@wifi-iface[$iface].mode=ap"
+	uci -q set "wireless.@wifi-iface[$iface].ssid=MangoPi-M28C"
+	uci -q set "wireless.@wifi-iface[$iface].encryption=none"
+	uci -q delete "wireless.@wifi-iface[$iface].disabled"
+done
+
+uci commit wireless
+exit 0

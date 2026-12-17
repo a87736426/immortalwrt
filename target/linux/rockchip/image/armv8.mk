@@ -626,7 +626,9 @@ define Device/widora_mangopi-m28c
   $(Device/rk3528)
   DEVICE_VENDOR := Widora
   DEVICE_MODEL := MangoPi M28C
-  DEVICE_PACKAGES := kmod-aic8800-sdio wpad-openssl kmod-hwmon-pwmfan
+  DEVICE_PACKAGES := \
+	kmod-aic8800-sdio aic8800-sdio-firmware wpad-openssl kmod-hwmon-pwmfan \
+	qmodem luci-app-qmodem-next kmod-qmi_wwan_q
 endef
 TARGET_DEVICES += widora_mangopi-m28c
 
