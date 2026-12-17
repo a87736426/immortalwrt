@@ -1,0 +1,183 @@
+--- a/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_main.c
++++ b/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_main.c
+@@ -2297,7 +2297,13 @@
+ #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
+ 																	 int link_id,
+ #endif
+-									 u8 key_index, bool pairwise, const u8 *mac_addr,
++									 u8 key_index,
++#ifdef BUILD_OPENWRT
++								enum nl80211_key_type key_type,
++#else
++								bool pairwise,
++#endif
++								const u8 *mac_addr,
+ 									 struct key_params *params)
+ 
+ {
+@@ -2386,7 +2392,12 @@
+ 
+ 	key_flag = false;
+ 	error = rwnx_send_key_add(rwnx_hw, vif->vif_index,
+-				(sta ? sta->sta_idx : 0xFF), pairwise,
++				(sta ? sta->sta_idx : 0xFF),
++#ifdef BUILD_OPENWRT
++				(key_type == NL80211_KEYTYPE_PAIRWISE),
++#else
++				pairwise,
++#endif
+ 				(u8 *)params->key, params->key_len,
+ 				key_index, cipher, &key_add_cfm);
+ 	if (error)
+@@ -2420,7 +2431,13 @@
+ #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
+                                                                  int link_id,
+ #endif
+-								 u8 key_index, bool pairwise, const u8 *mac_addr,
++								 u8 key_index,
++#ifdef BUILD_OPENWRT
++								enum nl80211_key_type key_type,
++#else
++								bool pairwise,
++#endif
++								const u8 *mac_addr,
+ 								 void *cookie,
+ 								 void (*callback)(void *cookie, struct key_params*))
+ {
+@@ -2443,7 +2460,13 @@
+ #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
+                                                                  int link_id,
+ #endif
+-								 u8 key_index, bool pairwise, const u8 *mac_addr)
++								 u8 key_index,
++#ifdef BUILD_OPENWRT
++								enum nl80211_key_type key_type,
++#else
++								bool pairwise,
++#endif
++								const u8 *mac_addr)
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+ #ifdef BUILD_OPENWRT
+--- a/src/PCIE/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_main.c
++++ b/src/PCIE/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_main.c
+@@ -2453,7 +2453,13 @@
+ #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION)
+ 																int link_id,
+ #endif
+-								 u8 key_index, bool pairwise, const u8 *mac_addr,
++								 u8 key_index,
++#ifdef BUILD_OPENWRT
++								enum nl80211_key_type key_type,
++#else
++								bool pairwise,
++#endif
++								const u8 *mac_addr,
+ 								 struct key_params *params)
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+@@ -2541,7 +2547,12 @@
+ 
+ 	key_flag = false;
+ 	error = rwnx_send_key_add(rwnx_hw, vif->vif_index,
+-				(sta ? sta->sta_idx : 0xFF), pairwise,
++				(sta ? sta->sta_idx : 0xFF),
++#ifdef BUILD_OPENWRT
++				(key_type == NL80211_KEYTYPE_PAIRWISE),
++#else
++				pairwise,
++#endif
+ 				(u8 *)params->key, params->key_len,
+ 				key_index, cipher, &key_add_cfm);
+ 	if (error)
+@@ -2575,7 +2586,13 @@
+ #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION)
+ 																int link_id,
+ #endif
+-								 u8 key_index, bool pairwise, const u8 *mac_addr,
++								 u8 key_index,
++#ifdef BUILD_OPENWRT
++								enum nl80211_key_type key_type,
++#else
++								bool pairwise,
++#endif
++								const u8 *mac_addr,
+ 								 void *cookie,
+ 								 void (*callback)(void *cookie, struct key_params*))
+ {
+@@ -2599,7 +2616,13 @@
+ 																int link_id,
+ #endif
+ 
+-								 u8 key_index, bool pairwise, const u8 *mac_addr)
++								 u8 key_index,
++#ifdef BUILD_OPENWRT
++								enum nl80211_key_type key_type,
++#else
++								bool pairwise,
++#endif
++								const u8 *mac_addr)
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+ #ifdef BUILD_OPENWRT
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.c
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.c
+@@ -2954,7 +2954,13 @@
+ #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
+                                                                  int link_id,
+ #endif
+-                                 u8 key_index, bool pairwise, const u8 *mac_addr,
++                                 u8 key_index,
++#ifdef BUILD_OPENWRT
++								enum nl80211_key_type key_type,
++#else
++								bool pairwise,
++#endif
++								const u8 *mac_addr,
+                                  struct key_params *params)
+ {
+     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+@@ -3044,7 +3050,12 @@
+ 
+     key_flag = false;
+     if ((error = rwnx_send_key_add(rwnx_hw, vif->vif_index,
+-                                   (sta ? sta->sta_idx : 0xFF), pairwise,
++                                   (sta ? sta->sta_idx : 0xFF),
++#ifdef BUILD_OPENWRT
++				(key_type == NL80211_KEYTYPE_PAIRWISE),
++#else
++				pairwise,
++#endif
+                                    (u8 *)params->key, params->key_len,
+                                    key_index, cipher, &key_add_cfm)))
+         return error;
+@@ -3078,7 +3089,13 @@
+                                                                  int link_id,
+ #endif
+ 
+-                                 u8 key_index, bool pairwise, const u8 *mac_addr,
++                                 u8 key_index,
++#ifdef BUILD_OPENWRT
++								enum nl80211_key_type key_type,
++#else
++								bool pairwise,
++#endif
++								const u8 *mac_addr,
+                                  void *cookie,
+                                  void (*callback)(void *cookie, struct key_params*))
+ {
+@@ -3102,7 +3119,13 @@
+                                                                  int link_id,
+ #endif
+ 
+-                                 u8 key_index, bool pairwise, const u8 *mac_addr)
++                                 u8 key_index,
++#ifdef BUILD_OPENWRT
++								enum nl80211_key_type key_type,
++#else
++								bool pairwise,
++#endif
++								const u8 *mac_addr)
+ {
+     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+ #ifdef BUILD_OPENWRT
