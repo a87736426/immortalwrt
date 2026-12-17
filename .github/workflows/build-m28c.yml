@@ -1,0 +1,129 @@
+name: Build MangoPi M28C Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      cleanup:
+        description: 'Run make clean before build (recommended for first build)'
+        type: boolean
+        default: true
+  push:
+    branches: [m28c-qmodem]
+    paths:
+      - 'feeds.conf.default'
+      - 'target/linux/rockchip/**'
+      - '.github/workflows/build-m28c.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-m28c-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+            python3 rsync unzip zlib1g-dev file wget curl
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          docker rmi $(docker images -q) 2>/dev/null || true
+          df -h
+
+      - name: Update feeds
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure target
+        run: |
+          cat > .config <<'EOF'
+          CONFIG_TARGET_rockchip=y
+          CONFIG_TARGET_rockchip_armv8=y
+          CONFIG_TARGET_rockchip_armv8_DEVICE_widora_mangopi-m28c=y
+          CONFIG_DEVEL=y
+          CONFIG_VERSIONOPT=y
+          CONFIG_VERSION_DIST="ImmortalWrt-M28C"
+          CONFIG_VERSION_CODE="m28c-qmodem"
+          CONFIG_VERSION_REPO="https://github.com/a87736426/immortalwrt"
+          EOF
+          make defconfig
+          echo "=== selected target ==="
+          grep -E '^CONFIG_TARGET_rockchip|^CONFIG_TARGET_rockchip_armv8_DEVICE' .config
+          echo "=== selected custom packages ==="
+          grep -E '^(CONFIG_PACKAGE_(qmodem|luci-app-qmodem-next|kmod-qmi_wwan_q|luci-theme-argon|luci-theme-material|luci-theme-bootstrap|ddnsto|luci-app-ddnsto|nlbwmon|luci-app-nlbwmon|luci-lib-chartjs|kmod-aic8800-sdio|aic8800-sdio-firmware|rpcd-mod-ucode|kmod-hwmon-pwmfan))=' .config || true
+
+      - name: Download sources
+        run: make download -j8
+
+      - name: Build firmware
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.cleanup }}" = "true" ]; then
+            make clean || true
+          fi
+          make -j$(nproc) || make -j1 V=s
+
+      - name: Collect artifacts
+        id: collect
+        run: |
+          mkdir -p firmware
+          OUT=bin/targets/rockchip/armv8
+          echo "=== build output ==="
+          ls -lh "$OUT" || true
+          find "$OUT" -maxdepth 1 -type f \( \
+            -name '*m28c*sysupgrade*.img*' -o \
+            -name '*m28c*factory*.img*' -o \
+            -name '*m28c*u-boot*.bin' -o \
+            -name '*m28c*manifest*' -o \
+            -name '*m28c*manifest.json' -o \
+            -name 'sha256sums' \) -exec cp -v {} firmware/ \;
+          cp -v .config firmware/config.m28c-qmodem
+          echo "=== firmware to upload ==="
+          ls -lh firmware/
+          test -n "$(find firmware -type f -name '*.img*' -print -quit)" || { echo "NO_FIRMWARE_IMAGE"; exit 1; }
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-m28c-qmodem-${{ github.run_number }}
+          path: firmware/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Prepare release info
+        run: |
+          echo "### ImmortalWrt · MangoPi M28C (RK3528)" > release-note.md
+          echo "" >> release-note.md
+          echo "分支: \`m28c-qmodem\` · 提交: \`${GITHUB_SHA:0:7}\` · 构建: #${GITHUB_RUN_NUMBER}" >> release-note.md
+          echo "" >> release-note.md
+          echo "内置: QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、PWM 风扇调速、argon/material/bootstrap 主题、ddnsto、网络看板 (nlbwmon)。" >> release-note.md
+          echo "" >> release-note.md
+          echo "烧录: 首次用 factory 镜像，后续升级用 sysupgrade 镜像。默认无线 SSID \`MangoPi-M28C\`（开放网络）。" >> release-note.md
+          cat release-note.md
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: m28c-fw-${{ github.run_number }}
+          name: M28C 固件 #${{ github.run_number }}
+          body_path: release-note.md
+          files: firmware/*
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
