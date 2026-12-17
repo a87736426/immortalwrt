@@ -1,0 +1,42 @@
+#!/bin/sh
+# One-time setup for the M28C network dashboard:
+# - enable dnsmasq query logging to a dedicated file (web/DNS records)
+# - add a cron job to keep the log bounded (no logrotate dependency)
+# Runs once on first boot; OpenWrt removes this file after success.
+
+# Only configure the log path if dnsmasq section exists and not already set.
+if uci -q get dhcp.@dnsmasq[0].logfacility >/dev/null 2>&1; then
+	current="$(uci -q get dhcp.@dnsmasq[0].logfacility)"
+	if [ "$current" != "/tmp/m28c-dns.log" ]; then
+		uci set dhcp.@dnsmasq[0].logfacility='/tmp/m28c-dns.log'
+		uci set dhcp.@dnsmasq[0].logqueries='1'
+		uci commit dhcp
+	fi
+else
+	uci set dhcp.@dnsmasq[0].logfacility='/tmp/m28c-dns.log'
+	uci set dhcp.@dnsmasq[0].logqueries='1'
+	uci commit dhcp
+fi
+
+# nlbwmon: persist accounting data across reboots and keep it bounded.
+if uci -q get nlbwmon.@nlbwmon[0] >/dev/null 2>&1; then
+	uci set nlbwmon.@nlbwmon[0].database_directory='/var/lib/nlbwmon'
+	uci set nlbwmon.@nlbwmon[0].database_generations='10'
+	uci set nlbwmon.@nlbwmon[0].database_limit='10000'
+	uci commit nlbwmon
+fi
+
+# Self-contained log trimming via cron: every day at 03:00, if the DNS log
+# exceeds 256 KB keep only its last 2000 lines. Avoids a logrotate dependency.
+CRON=/etc/crontabs/root
+mkdir -p /etc/crontabs
+touch "$CRON"
+if ! grep -q 'm28c-dns.log' "$CRON" 2>/dev/null; then
+	cat >> "$CRON" <<'EOF'
+0 3 * * * [ -f /tmp/m28c-dns.log ] && [ $(wc -c < /tmp/m28c-dns.log) -gt 262144 ] && tail -n 2000 /tmp/m28c-dns.log > /tmp/m28c-dns.log.tmp && mv /tmp/m28c-dns.log.tmp /tmp/m28c-dns.log
+EOF
+	/etc/init.d/cron enable >/dev/null 2>&1
+	/etc/init.d/cron restart >/dev/null 2>&1
+fi
+
+exit 0

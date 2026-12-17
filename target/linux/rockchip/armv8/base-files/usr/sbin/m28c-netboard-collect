@@ -1,0 +1,82 @@
+#!/bin/sh
+# Collect network board data and print a single JSON object to stdout.
+# Called by the rpcd ucode backend on each dashboard refresh.
+
+json_escape() {
+	# Escape backslash, double quote and control chars for JSON strings.
+	sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\r//g' | tr -d '\n'
+}
+
+# --- 1. Interface counters from /proc/net/dev (bytes in/out) -----------------
+# Format: name + 16 counters; rx bytes = field 2, tx bytes = field 10.
+ifaces() {
+	awk '
+		NR > 2 {
+			split($0, a, ":");
+			name = a[1]; gsub(/^[ \t]+|[ \t]+$/, "", name);
+			gsub(/^[ \t]+/, "", a[2]);
+			split(a[2], f, /[ \t]+/);
+			printf "%s|%s|%s\n", name, f[1], f[9];
+		}
+	' /proc/net/dev 2>/dev/null | while IFS='|' read -r name rx tx; do
+		[ -z "$name" ] && continue
+		printf '{"name":"%s","rx":%s,"tx":%s}' "$(printf '%s' "$name" | json_escape)" "${rx:-0}" "${tx:-0}"
+	done | paste -sd, -
+}
+
+# --- 2. Conntrack stats: total active connections and TCP state breakdown ----
+conntrack() {
+	total=0; established=0; syn_sent=0; time_wait=0; close_wait=0; udp=0
+	if [ -r /proc/net/nf_conntrack ]; then
+		while read -r line; do
+			total=$((total + 1))
+			case "$line" in
+				*"tcp"*"ESTABLISHED"*) established=$((established + 1)) ;;
+				*"tcp"*"SYN_SENT"*)    syn_sent=$((syn_sent + 1)) ;;
+				*"tcp"*"TIME_WAIT"*)   time_wait=$((time_wait + 1)) ;;
+				*"tcp"*"CLOSE_WAIT"*)  close_wait=$((close_wait + 1)) ;;
+				*"udp"*)               udp=$((udp + 1)) ;;
+			esac
+		done < /proc/net/nf_conntrack
+	fi
+	printf '{"total":%d,"tcp_established":%d,"tcp_syn_sent":%d,"tcp_time_wait":%d,"tcp_close_wait":%d,"udp":%d}' \
+		"$total" "$established" "$syn_sent" "$time_wait" "$close_wait" "$udp"
+}
+
+# --- 3. Web/DNS records from dnsmasq query log -------------------------------
+# Reads the tail of the dedicated log file configured via uci-defaults.
+dnsrecords() {
+	log=/tmp/m28c-dns.log
+	if [ -r "$log" ]; then
+		tail -n 100 "$log" 2>/dev/null | awk '
+			/query\[/ {
+				domain = ""; client = "";
+				for (i = 1; i <= NF; i++) {
+					if ($i ~ /^query\[/) { domain = $(i + 1) }
+					if ($i == "from") { client = $(i + 1) }
+				}
+				if (domain != "") printf "%s|%s\n", domain, client;
+			}
+		' | while IFS='|' read -r domain client; do
+			printf '{"domain":"%s","client":"%s"}' \
+				"$(printf '%s' "$domain" | json_escape)" \
+				"$(printf '%s' "${client:-}" | json_escape)"
+		done | paste -sd, -
+	else
+		printf ''
+	fi
+}
+
+# --- 4. Per-client daily traffic from nlbwmon --------------------------------
+nlbw_daily() {
+	if [ -x /usr/libexec/nlbwmon-action ]; then
+		# group by MAC, sort by rx_bytes/tx_bytes descending (-o = order_by)
+		/usr/libexec/nlbwmon-action download -f json -g mac -o -rx_bytes,-tx_bytes 2>/dev/null \
+			| head -c 200000
+	else
+		printf '[]'
+	fi
+}
+
+printf '{"ifaces":[%s],"conntrack":%s,"dns":[%s],"nlbw":%s}\n' \
+	"$(ifaces)" "$(conntrack)" "$(dnsrecords)" "$(nlbw_daily)"

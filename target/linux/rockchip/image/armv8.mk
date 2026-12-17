@@ -631,7 +631,8 @@ define Device/widora_mangopi-m28c
 	rpcd-mod-ucode \
 	qmodem luci-app-qmodem-next kmod-qmi_wwan_q \
 	luci-theme-argon luci-theme-material luci-theme-bootstrap \
-	ddnsto luci-app-ddnsto
+	ddnsto luci-app-ddnsto \
+	nlbwmon luci-app-nlbwmon luci-lib-chartjs
 endef
 TARGET_DEVICES += widora_mangopi-m28c
 
