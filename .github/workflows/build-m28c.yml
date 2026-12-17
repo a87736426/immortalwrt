@@ -74,14 +74,32 @@ jobs:
 
       - name: Build firmware
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.cleanup }}" = "true" ]; then
-            make clean || true
+          make -j$(nproc) || make -j1 V=s || true
+          # The rockchip image recipe can be reached before u-boot's InstallDev
+          # stages its bin, and the serial retry skips u-boot (build stamp
+          # remains), leaving mangopi-m28c-rk3528-u-boot-rockchip.bin absent.
+          # Guarantee the staging bin, then regenerate images explicitly.
+          STG=staging_dir/target-aarch64_generic_musl/image
+          UB="$STG/mangopi-m28c-rk3528-u-boot-rockchip.bin"
+          if [ ! -f "$UB" ]; then
+            echo "=== u-boot bin missing from staging; staging from build_dir ==="
+            SRC=$(find build_dir -path '*u-boot-mangopi-m28c-rk3528*' -name 'u-boot-rockchip.bin' -print -quit)
+            if [ -z "$SRC" ]; then
+              echo "=== no u-boot-rockchip.bin in build_dir; serial rebuild ==="
+              make -j1 V=s package/boot/uboot-rockchip/compile
+              SRC=$(find build_dir -path '*u-boot-mangopi-m28c-rk3528*' -name 'u-boot-rockchip.bin' -print -quit)
+            fi
+            if [ -n "$SRC" ]; then
+              install -D -m0644 "$SRC" "$UB"
+            else
+              echo "=== FATAL: u-boot-rockchip.bin could not be produced ==="
+              exit 1
+            fi
           fi
-          # Pre-build the bootloader chain serially. On this target a parallel
-          # build can reach the rockchip image recipe before u-boot/ATF blobs
-          # are staged, leaving mangopi-m28c-rk3528-u-boot-rockchip.bin missing.
-          make -j1 package/boot/arm-trusted-firmware-rockchip/compile package/boot/uboot-rockchip/compile V=s || true
-          make -j$(nproc) || make -j1 V=s
+          ls -l "$UB"
+          echo "=== regenerating firmware images with u-boot staged ==="
+          rm -f staging_dir/target-aarch64_generic_musl/stamp/.target_install
+          make -j1 V=s target/linux/install
 
       - name: Collect artifacts
         id: collect
