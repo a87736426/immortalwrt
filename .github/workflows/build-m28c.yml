@@ -149,7 +149,7 @@ jobs:
           cat > files/etc/uci-defaults/99-luci-lang-zh-cn <<'EOF'
           #!/bin/sh
           [ -e /etc/config/luci ] || exit 0
-          uci set luci.main.lang='zh-cn'
+          uci set luci.main.lang='zh_cn'
           uci commit luci
           exit 0
           EOF
@@ -272,7 +272,7 @@ jobs:
           echo "" >> release-note.md
           echo "分支: \`m28c-qmodem\` · 提交: \`${GITHUB_SHA:0:7}\` · 构建: #${GITHUB_RUN_NUMBER}" >> release-note.md
           echo "" >> release-note.md
-          echo "本次更新: 移除已知不可用的 ddnsto、网络看板 (nlbwmon) 与 PWM 风扇调速插件；移植 M28C 官方加固（关闭 PCIe 扫描、USB 常醒、wwan0 优化），FM350 与 FM650 两个 5G 模块均免设置自动拨号。" >> release-note.md
+          echo "本次更新: 移除已知不可用的 ddnsto、网络看板 (nlbwmon) 与 PWM 风扇调速插件；移植 M28C 官方加固（关闭 PCIe 扫描、USB 常醒、wwan0 优化），FM350 与 FM650 两个 5G 模块均免设置自动拨号；修复 LuCI 默认语言为简体中文（zh_cn）。" >> release-note.md
           echo "" >> release-note.md
           echo "内置应用: LuCI 管理界面(默认简体中文)、磁盘管理 (diskman + parted/ntfs-3g)、TTYD 网页终端、QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、argon/bootstrap 主题。" >> release-note.md
           echo "" >> release-note.md
