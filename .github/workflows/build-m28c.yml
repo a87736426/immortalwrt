@@ -92,7 +92,11 @@ jobs:
 
           # ---- Original custom packages ----
           CONFIG_PACKAGE_qmodem=y
+          CONFIG_PACKAGE_qmodem_INCLUDE_vendor-qmi-wwan=y
+          CONFIG_PACKAGE_qmodem_USE_TOM_CUSTOMIZED_QUECTEL_CM=y
+          CONFIG_PACKAGE_qmodem_INCLUDE_ndisc6=y
           CONFIG_PACKAGE_luci-app-qmodem-next=y
+          CONFIG_PACKAGE_luci-i18n-qmodem-next-zh-cn=y
           CONFIG_PACKAGE_aic8800-sdio-firmware=y
           CONFIG_PACKAGE_kmod-aic8800-sdio=y
           # ---- Removed (known-unusable) plugins: explicitly disabled ----
@@ -152,6 +156,54 @@ jobs:
           chmod +x files/etc/uci-defaults/99-luci-lang-zh-cn
           echo "=== uci-defaults language script ==="
           cat files/etc/uci-defaults/99-luci-lang-zh-cn
+
+      - name: Apply M28C modem hardening (FM350 + FM650 auto-dial)
+        run: |
+          # M28C has no PCIe modem slot. QModem must scan USB only: FM350-GL
+          # exposes both USB RNDIS and PCIe MBIM, and a PCIe misdetection needs
+          # mhi/gobinet drivers that are not present in this image. FM650 is
+          # USB-only and works with or without this, but shares the same benefit.
+          mkdir -p files/etc/uci-defaults files/etc/hotplug.d/usb files/etc/sysctl.d
+
+          cat > files/etc/uci-defaults/99-m28c-qmodem <<'EOF'
+          #!/bin/sh
+          # Force USB-only modem discovery on M28C (no PCIe slot on board).
+          if uci -q get qmodem.main >/dev/null 2>&1; then
+            uci -q set qmodem.main.enable_usb_scan='1'
+            uci -q set qmodem.main.enable_pcie_scan='0'
+            uci -q set qmodem.main.try_preset_pcie='0'
+            uci commit qmodem
+          fi
+          exit 0
+          EOF
+          chmod +x files/etc/uci-defaults/99-m28c-qmodem
+
+          cat > files/etc/hotplug.d/usb/20-m28c-usb-wakeup <<'EOF'
+          #!/bin/sh
+          # Keep USB 3.0 hub and 5G modems awake; prevent idle autosuspend stall.
+          [ "$ACTION" = "add" ] || [ "$ACTION" = "bind" ] || exit 0
+          [ "${DEVTYPE:-}" = "usb_device" ] || exit 0
+          [ -n "${DEVPATH:-}" ] || exit 0
+          SYS_CTRL="/sys${DEVPATH}/power/control"
+          [ -w "$SYS_CTRL" ] || exit 0
+          case "${PRODUCT:-}" in
+            1d6b/3/*|5e3/626/*|5e3/610/*|0e8d/*|2c7c/*|2cb7/*|1e0e/*|12d1/*)
+              echo on > "$SYS_CTRL" 2>/dev/null || true
+              ;;
+          esac
+          exit 0
+          EOF
+          chmod +x files/etc/hotplug.d/usb/20-m28c-usb-wakeup
+
+          cat > files/etc/sysctl.d/99-m28c-wwan0.conf <<'EOF'
+          # QMAP parent wwan0 carries encapsulated frames only; real traffic
+          # flows over wwan0_1. Disable link-local IPv6 on the parent to stop
+          # spurious NETDEV WATCHDOG TX timeouts from qmi_wwan_q.
+          net.ipv6.conf.wwan0.disable_ipv6=1
+          EOF
+
+          echo "=== M28C hardening files ==="
+          find files/etc -type f -exec sh -c 'echo "--- $1"; cat "$1"' _ {} \;
 
       - name: Download sources
         run: make download -j8
@@ -220,7 +272,7 @@ jobs:
           echo "" >> release-note.md
           echo "分支: \`m28c-qmodem\` · 提交: \`${GITHUB_SHA:0:7}\` · 构建: #${GITHUB_RUN_NUMBER}" >> release-note.md
           echo "" >> release-note.md
-          echo "本次更新: 移除已知不可用的 ddnsto、网络看板 (nlbwmon) 与 PWM 风扇调速插件；保留简体中文界面。" >> release-note.md
+          echo "本次更新: 移除已知不可用的 ddnsto、网络看板 (nlbwmon) 与 PWM 风扇调速插件；移植 M28C 官方加固（关闭 PCIe 扫描、USB 常醒、wwan0 优化），FM350 与 FM650 两个 5G 模块均免设置自动拨号。" >> release-note.md
           echo "" >> release-note.md
           echo "内置应用: LuCI 管理界面(默认简体中文)、磁盘管理 (diskman + parted/ntfs-3g)、TTYD 网页终端、QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、argon/bootstrap 主题。" >> release-note.md
           echo "" >> release-note.md
