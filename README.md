@@ -1,93 +1,74 @@
-<img src="https://avatars.githubusercontent.com/u/53193414?s=200&v=4" alt="logo" width="200" height="200" align="right">
+# MangoPi M28C 定制固件（ImmortalWrt）
 
-# Project ImmortalWrt
+> 本仓库基于 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 为 **香橙派 MangoPi M28C**（瑞芯微 RK3528，armv8）定制的固件，通过 GitHub Actions 自动编译并发布到 Releases。
+>
+> 默认登录地址：<http://192.168.1.1> 或 <http://immortalwrt.lan>，用户名 `root`，密码为空。
 
-ImmortalWrt is a fork of [OpenWrt](https://openwrt.org), with more packages ported, more devices supported, default optimized profiles and localization modifications for mainland China users.<br/>
-Compared to upstream, we allow to use (non-upstreamable) modifications/hacks to provide better feature/performance/support.
+## 两条固件线
 
-Default login address: http://192.168.1.1 or http://immortalwrt.lan, username: __root__, password: _none_.
+仓库维护两条互相独立的固件线，按需选择刷入：
 
-## Download
-Built firmware images are available for many architectures and come with a package selection to be used as WiFi home router. To quickly find a factory image usable to migrate from a vendor stock firmware to ImmortalWrt, try the *Firmware Selector*.
+| | **主线固件**（推荐） | **FM350 专用固件** |
+|---|---|---|
+| 代码分支 | `m28c-qmodem` | `m28c-fm350` |
+| 最新 Release | [m28c-fw-14](https://github.com/a87736426/immortalwrt/releases/tag/m28c-fw-14) | [m28c-fm350-fw-15](https://github.com/a87736426/immortalwrt/releases/tag/m28c-fm350-fw-15) |
+| 拨号方案 | QModem（QMI 引擎） | luci-app-fm350（fm350d，Rust 后端） |
+| 5G 模块 | **FM350 + FM650 均免设置自动拨号** | **仅 FM350-GL** |
+| FM650 | ✅ 支持 | ❌ 不支持（QModem 已移除） |
+| FM350 深度功能（锁频/短信/信号/AT 调试） | ❌ | ✅ |
+| 中文界面 | ✅ | ✅ |
+| 分支用途 | 日常主用，双模块即插即用 | FM350 深度玩法试验线 |
 
-- [ImmortalWrt Firmware Selector](https://firmware-selector.immortalwrt.org/)
+> ⚠️ 两条线的拨号方案不同，**不可混用**：FM350 专用版以移除 QModem 为代价换来 FM350 的深度功能，因此 FM650 在该版本下无法拨号。主线固件则让两个模块都能免设置自动拨号。
 
-If your device is supported, please follow the **Info** link to see install instructions or consult the support resources listed below.
+## 下载
 
-## Development
-To build your own firmware you need a GNU/Linux, BSD or macOS system (case sensitive filesystem required). Cygwin is unsupported because of the lack of a case sensitive file system.<br/>
+进入对应 Release 页面下载升级包（`.img.gz`）：
 
-  ### Requirements
-  To build with this project, Debian 11 is preferred. And you need use the CPU based on AMD64 architecture, with at least 4GB RAM and 25 GB available disk space. Make sure the __Internet__ is accessible.
+- **主线固件（推荐，FM350 + FM650 双模块）**：[m28c-fw-14](https://github.com/a87736426/immortalwrt/releases/tag/m28c-fw-14)
+  - [squashfs-sysupgrade.img.gz](https://github.com/a87736426/immortalwrt/releases/download/m28c-fw-14/immortalwrt-rockchip-armv8-widora_mangopi-m28c-squashfs-sysupgrade.img.gz)
+  - [ext4-sysupgrade.img.gz](https://github.com/a87736426/immortalwrt/releases/download/m28c-fw-14/immortalwrt-rockchip-armv8-widora_mangopi-m28c-ext4-sysupgrade.img.gz)
+- **FM350 专用固件**：[m28c-fm350-fw-15](https://github.com/a87736426/immortalwrt/releases/tag/m28c-fm350-fw-15)
+  - [squashfs-sysupgrade.img.gz](https://github.com/a87736426/immortalwrt/releases/download/m28c-fm350-fw-15/immortalwrt-rockchip-armv8-widora_mangopi-m28c-squashfs-sysupgrade.img.gz)
+  - [ext4-sysupgrade.img.gz](https://github.com/a87736426/immortalwrt/releases/download/m28c-fm350-fw-15/immortalwrt-rockchip-armv8-widora_mangopi-m28c-ext4-sysupgrade.img.gz)
 
-  The following tools are needed to compile ImmortalWrt, the package names vary between distributions.
+每个 Release 同时提供 `.manifest` 包清单和 `config` 编译配置，可核对固件内实际包含的软件。最新版本请到 [Releases](https://github.com/a87736426/immortalwrt/releases) 页面查看。
 
-  - Here is an example for Debian/Ubuntu users:<br/>
-    - Method 1:
-      <details>
-        <summary>Setup dependencies via APT</summary>
+## 固件内容
 
-        ```bash
-        sudo apt update -y
-        sudo apt full-upgrade -y
-        sudo apt install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
-          bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
-          g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
-          libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
-          libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano \
-          ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
-          python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
-          upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
-        ```
-      </details>
-    - Method 2:
-      ```bash
-      sudo bash -c 'bash <(curl -s https://build-scripts.immortalwrt.org/init_build_environment.sh)'
-      ```
+### 两条线共有的内容
 
-  Note:
-  - Do everything as an unprivileged user, not root, without sudo.
-  - Using CPUs based on other architectures should be fine to compile ImmortalWrt, but more hacks are needed - No warranty at all.
-  - You must __not__ have spaces or non-ascii characters in PATH or in the work folders on the drive.
-  - If you're using Windows Subsystem for Linux (or WSL), removing Windows folders from PATH is required, please see [Build system setup WSL](https://openwrt.org/docs/guide-developer/build-system/wsl) documentation.
-  - Using macOS as the host build OS is __not__ recommended. No warranty at all. You can get tips from [Build system setup macOS](https://openwrt.org/docs/guide-developer/build-system/buildroot.exigence.macosx) documentation.
-  - For more details, please see [Build system setup](https://openwrt.org/docs/guide-developer/build-system/install-buildsystem) documentation.
+- **移除**：`ddnsto`、`luci-app-ddnsto`、网络看板 `nlbwmon`（含 `luci-lib-chartjs`）、`PWM 风扇调速`（`kmod-hwmon-pwmfan`）及相关 LuCI/rpcd 文件；风扇温控曲线恢复上游默认值。
+- **保留**：LuCI 简体中文界面（语言代码 `zh_cn`）、磁盘管理、TTYD、argon / bootstrap 主题、AIC8800 Wi-Fi 驱动。
+- 中文界面为默认语言；如升级后仍显示英文，多为浏览器缓存（`Ctrl+F5` 强刷）或沿用了旧配置，可在 `系统 → 系统 → 语言` 手动选“简体中文”，或升级时选择不保留配置。
 
-  ### Quickstart
-  1. Run `git clone -b <branch> --single-branch --filter=blob:none https://github.com/immortalwrt/immortalwrt` to clone the source code.
-  2. Run `cd immortalwrt` to enter source directory.
-  3. Run `./scripts/feeds update -a` to obtain all the latest package definitions defined in feeds.conf / feeds.conf.default
-  4. Run `./scripts/feeds install -a` to install symlinks for all obtained packages into package/feeds/
-  5. Run `make menuconfig` to select your preferred configuration for the toolchain, target system & firmware packages.
-  6. Run `make` to build your firmware. This will download all sources, build the cross-compile toolchain and then cross-compile the GNU/Linux kernel & all chosen applications for your target system.
+### 主线固件（`m28c-qmodem` 分支）
 
-  ### Related Repositories
-  The main repository uses multiple sub-repositories to manage packages of different categories. All packages are installed via the OpenWrt package manager called opkg. If you're looking to develop the web interface or port packages to ImmortalWrt, please find the fitting repository below.
-  - [LuCI Web Interface](https://github.com/immortalwrt/luci): Modern and modular interface to control the device via a web browser.
-  - [ImmortalWrt Packages](https://github.com/immortalwrt/packages): Community repository of ported packages.
-  - [OpenWrt Routing](https://github.com/openwrt/routing): Packages specifically focused on (mesh) routing.
-  - [OpenWrt Video](https://github.com/openwrt/video): Packages specifically focused on display servers and clients (Xorg and Wayland).
+- 使用 **QModem**（含 Tom 定制拨号引擎、vendor-qmi-wwan、ndisc6），针对 M28C 做了四处专项加固：
+  1. 关闭 PCIe 扫描、强制 USB 扫描（M28C 无 PCIe 插槽）——FM350 拨号正常的关键；
+  2. 启用 vendor-qmi-wwan 驱动与 Tom 定制拨号引擎；
+  3. USB 3.0 Hub 与 5G 模组常醒防休眠（含 FM350 VID `0e8d`）；
+  4. 关闭 `wwan0` 的 IPv6，避免 QMAP 父口 watchdog 超时。
+- **FM350-GL 与 FM650 两个 5G 模块均免设置自动拨号**，插上即可用。
 
-## Support Information
-For a list of supported devices see the [OpenWrt Hardware Database](https://openwrt.org/supported_devices)
-  ### Documentation
-  - [Quick Start Guide](https://openwrt.org/docs/guide-quick-start/start)
-  - [User Guide](https://openwrt.org/docs/guide-user/start)
-  - [Developer Documentation](https://openwrt.org/docs/guide-developer/start)
-  - [Technical Reference](https://openwrt.org/docs/techref/start)
+### FM350 专用固件（`m28c-fm350` 分支）
 
-  ### Support Community
-  - Support Chat: group [@ctcgfw_openwrt_discuss](https://t.me/ctcgfw_openwrt_discuss) on [Telegram](https://telegram.org/).
-  - Support Chat: group [#immortalwrt](https://matrix.to/#/#immortalwrt:matrix.org) on [Matrix](https://matrix.org/).
+- 编入 [`luci-app-fm350`](https://github.com/LianXia233/luci-app-fm350)（Rust 后端 `fm350d`），提供 FM350-GL 的深度功能：锁频、锁小区、短信收发、信号仪表盘、AT 调试、IMEI 写入等。
+- **已移除 QModem**（两者会争抢同一 AT 口和 RNDIS 网卡），因此本线**仅支持 FM350-GL，FM650 无法拨号**。
+- 为稳定工作，建议按项目说明刷入配套的 patched 模组固件（处理模组内部 `AT+EMBIND` RNDIS 绑定），否则可能出现“TX 增长、RX 为 0”。
 
-## License
-ImmortalWrt is licensed under [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html).
+## 5G 模块支持说明
 
-## Acknowledgements
-<table>
-  <tr>
-    <td><a href="https://dlercloud.com/"><img src="https://user-images.githubusercontent.com/22235437/111103249-f9ec6e00-8588-11eb-9bfc-67cc55574555.png" width="183" height="52" border="0" alt="Dler Cloud"></a></td>
-    <td><a href="https://www.jetbrains.com/"><img src="https://resources.jetbrains.com/storage/products/company/brand/logos/jb_square.png" width="120" height="120" border="0" alt="JetBrains Black Box Logo logo"></a></td>
-    <td><a href="https://sourceforge.net/"><img src="https://sourceforge.net/sflogo.php?type=17&group_id=3663829" alt="SourceForge" width=200></a></td>
-  </tr>
-</table>
+- **FM650**（高通平台）：免驱免拨号，主线固件即插即用。
+- **FM350-GL**（联发科平台）：主线固件经上述加固后同样即插即用；若需要锁频/短信等深度功能，改用 FM350 专用固件。
+- FM350 供电需稳定（建议独立 12V），部分卡有 FCC 锁需先解锁。
+
+## 自行编译
+
+编译在 GitHub Actions 完成，工作流见 `.github/workflows/build-m28c.yml`，两条固件线分别由 `m28c-qmodem`、`m28c-fm350` 分支的 push 或手动派发触发；FM350 专用线会在构建前自动安装 Rust 工具链并克隆插件源码。产物以独立 tag 发布（`m28c-fw-N` 与 `m28c-fm350-fw-N`），互不覆盖。
+
+本地编译环境要求与上游一致，可参考 [ImmortalWrt 构建文档](https://github.com/immortalwrt/immortalwrt#development)。
+
+## 致谢与许可
+
+本项目基于 ImmortalWrt（OpenWrt 的分支）。ImmortalWrt is licensed under [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html).
