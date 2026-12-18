@@ -1,4 +1,5 @@
 # Removed plugins: ddnsto, network board (nlbwmon), PWM fan speed control
+# Rebuild after plugin removal
 name: Build MangoPi M28C Firmware
 
 on:
