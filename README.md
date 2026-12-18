@@ -2,7 +2,7 @@
 
 > 本仓库基于 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 为 **香橙派 MangoPi M28C**（瑞芯微 RK3528，armv8）定制的固件，通过 GitHub Actions 自动编译并发布到 Releases。
 >
-> 默认登录地址：<http://192.168.1.1> 或 <http://immortalwrt.lan>，用户名 `root`，密码为空。
+> 默认登录地址：<http://192.168.1.1> 或 <http://immortalwrt.lan>，用户名 `root`，密码 `admin`（SSH 同样用 `admin`）。
 
 ## 两条固件线
 
