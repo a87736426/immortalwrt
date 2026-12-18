@@ -79,6 +79,12 @@ jobs:
           CONFIG_PACKAGE_luci-i18n-diskman-zh-cn=y
           CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y
 
+          # ---- vnStat long-term traffic statistics ----
+          CONFIG_PACKAGE_vnstat2=y
+          CONFIG_PACKAGE_vnstati2=y
+          CONFIG_PACKAGE_luci-app-vnstat2=y
+          CONFIG_PACKAGE_luci-i18n-vnstat2-zh-cn=y
+
           # ---- Disk management ----
           CONFIG_PACKAGE_luci-app-diskman=y
           CONFIG_PACKAGE_parted=y
@@ -114,7 +120,8 @@ jobs:
           for p in luci uhttpd dropbear luci-theme-bootstrap \
                    luci-i18n-base-zh-cn \
                    luci-app-diskman luci-i18n-diskman-zh-cn \
-                   luci-app-ttyd luci-i18n-ttyd-zh-cn; do
+                   luci-app-ttyd luci-i18n-ttyd-zh-cn \
+                   vnstat2 vnstati2 luci-app-vnstat2 luci-i18n-vnstat2-zh-cn; do
             grep -qx "CONFIG_PACKAGE_${p}=y" .config || { echo "FATAL: CONFIG_PACKAGE_${p} was NOT selected - abort build"; exit 1; }
             echo "OK: CONFIG_PACKAGE_${p}=y"
           done
@@ -205,6 +212,41 @@ jobs:
           echo "=== M28C hardening files ==="
           find files/etc -type f -exec sh -c 'echo "--- $1"; cat "$1"' _ {} \;
 
+      - name: Configure vnStat2 persistent long-term statistics
+        run: |
+          mkdir -p files/etc/uci-defaults
+          cat > files/etc/uci-defaults/99-vnstat2 <<'EOF'
+          #!/bin/sh
+          # vnStat2: long-term traffic stats with a persistent database.
+          # Upstream default DatabaseDir is /var/lib/vnstat (tmpfs -> lost on
+          # reboot). Move it to /etc/vnstat (overlay) so daily/monthly
+          # counters survive reboots and sysupgrade.
+          if [ -f /etc/vnstat.conf ]; then
+            sed -i '/DatabaseDir/d' /etc/vnstat.conf
+            echo 'DatabaseDir "/etc/vnstat"' >> /etc/vnstat.conf
+          fi
+          mkdir -p /etc/vnstat
+          grep -qxF '/etc/vnstat' /etc/sysupgrade.conf 2>/dev/null || echo '/etc/vnstat' >> /etc/sysupgrade.conf
+
+          # Interfaces to monitor: br-lan = aggregate gateway traffic,
+          # wwan0_1 = QModem 5G payload (wwan0 parent only carries QMAP frames).
+          # The init script uses 'vnstat --add --force' so a not-yet-up
+          # interface can still get a database entry.
+          uci -q delete vnstat.@vnstat[0] 2>/dev/null || true
+          vsec=$(uci add vnstat vnstat)
+          uci add_list "vnstat.$vsec.interface=br-lan"
+          uci add_list "vnstat.$vsec.interface=wwan0_1"
+          uci commit vnstat
+
+          # Enable autostart and (re)initialize the database from new config.
+          /etc/init.d/vnstat enable
+          /etc/init.d/vnstat restart
+          exit 0
+          EOF
+          chmod +x files/etc/uci-defaults/99-vnstat2
+          echo "=== vnstat2 uci-defaults ==="
+          cat files/etc/uci-defaults/99-vnstat2
+
       - name: Download sources
         run: make download -j8
 
@@ -257,6 +299,8 @@ jobs:
           test -n "$(find firmware -type f -name '*.img*' -print -quit)" || { echo "NO_FIRMWARE_IMAGE"; exit 1; }
           echo "=== FINAL CHECK: luci must be in .config ==="
           grep -qx 'CONFIG_PACKAGE_luci=y' .config && echo "LUCI_CONFIRMED" || { echo "FATAL: LUCI_MISSING"; exit 1; }
+          echo "=== FINAL CHECK: vnstat2 must be in .config ==="
+          grep -qx 'CONFIG_PACKAGE_luci-app-vnstat2=y' .config && echo "VNSTAT_CONFIRMED" || { echo "FATAL: VNSTAT_MISSING"; exit 1; }
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
@@ -272,9 +316,9 @@ jobs:
           echo "" >> release-note.md
           echo "分支: \`m28c-qmodem\` · 提交: \`${GITHUB_SHA:0:7}\` · 构建: #${GITHUB_RUN_NUMBER}" >> release-note.md
           echo "" >> release-note.md
-          echo "本次更新: 移除已知不可用的 ddnsto、网络看板 (nlbwmon) 与 PWM 风扇调速插件；移植 M28C 官方加固（关闭 PCIe 扫描、USB 常醒、wwan0 优化），FM350 与 FM650 两个 5G 模块均免设置自动拨号；修复 LuCI 默认语言为简体中文（zh_cn）。" >> release-note.md
+          echo "本次更新: 移除已知不可用的 ddnsto、网络看板 (nlbwmon) 与 PWM 风扇调速插件；移植 M28C 官方加固（关闭 PCIe 扫描、USB 常醒、wwan0 优化），FM350 与 FM650 两个 5G 模块均免设置自动拨号；修复 LuCI 默认语言为简体中文（zh_cn）；新增 vnStat2 长期流量统计（日/月流量与图表，数据库持久化到 /etc/vnstat，监控 br-lan 与 5G 接口）。" >> release-note.md
           echo "" >> release-note.md
-          echo "内置应用: LuCI 管理界面(默认简体中文)、磁盘管理 (diskman + parted/ntfs-3g)、TTYD 网页终端、QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、argon/bootstrap 主题。" >> release-note.md
+          echo "内置应用: LuCI 管理界面(默认简体中文)、磁盘管理 (diskman + parted/ntfs-3g)、TTYD 网页终端、vnStat2 长期流量统计（状态-流量图，日/月/年）、QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、argon/bootstrap 主题。" >> release-note.md
           echo "" >> release-note.md
           echo "登录: 账号 \`root\` / 密码 \`admin\`（SSH 同样用 admin）。" >> release-note.md
           echo "" >> release-note.md
