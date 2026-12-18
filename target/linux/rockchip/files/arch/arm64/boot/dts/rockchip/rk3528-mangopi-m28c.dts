@@ -27,11 +27,9 @@
 
 	fan: pwm-fan {
 		compatible = "pwm-fan";
-		/* 20 kHz PWM keeps the fan above audible range.
-		 * 0/100/150/200/255 maps to cooling states 0..4. */
 		cooling-levels = <0 100 150 200 255>;
 		#cooling-cells = <2>;
-		pwms = <&pwm3 0 50000 0>;
+		pwms = <&pwm3 0 1000000 0>;
 	};
 };
 
@@ -49,26 +47,26 @@
 &soc_thermal {
 	trips {
 		cpu_passive: trip-cpu-passive {
-			temperature = <55000>;
-			hysteresis = <0>;
+			temperature = <45000>;
+			hysteresis = <2000>;
 			type = "active";
 		};
 
 		cpu_active: trip-cpu-active {
-			temperature = <60000>;
-			hysteresis = <0>;
+			temperature = <55000>;
+			hysteresis = <2000>;
 			type = "active";
 		};
 
 		cpu_warm: trip-cpu-warm {
 			temperature = <65000>;
-			hysteresis = <0>;
+			hysteresis = <2000>;
 			type = "active";
 		};
 
 		cpu_hot: trip-cpu-hot {
-			temperature = <70000>;
-			hysteresis = <0>;
+			temperature = <75000>;
+			hysteresis = <2000>;
 			type = "active";
 		};
 	};

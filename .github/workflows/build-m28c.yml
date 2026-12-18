@@ -76,7 +76,6 @@ jobs:
           CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
           CONFIG_PACKAGE_luci-i18n-diskman-zh-cn=y
           CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y
-          CONFIG_PACKAGE_luci-i18n-nlbwmon-zh-cn=y
 
           # ---- Disk management ----
           CONFIG_PACKAGE_luci-app-diskman=y
@@ -89,18 +88,18 @@ jobs:
           CONFIG_PACKAGE_luci-app-ttyd=y
           CONFIG_PACKAGE_ttyd=y
 
-          # ---- Bandwidth monitor ----
-          CONFIG_PACKAGE_luci-app-nlbwmon=y
-          CONFIG_PACKAGE_nlbwmon=y
-
           # ---- Original custom packages ----
           CONFIG_PACKAGE_qmodem=y
           CONFIG_PACKAGE_luci-app-qmodem-next=y
           CONFIG_PACKAGE_aic8800-sdio-firmware=y
           CONFIG_PACKAGE_kmod-aic8800-sdio=y
-          CONFIG_PACKAGE_kmod-hwmon-pwmfan=y
-          CONFIG_PACKAGE_ddnsto=y
-          CONFIG_PACKAGE_luci-app-ddnsto=y
+          # ---- Removed (known-unusable) plugins: explicitly disabled ----
+          CONFIG_PACKAGE_ddnsto=n
+          CONFIG_PACKAGE_luci-app-ddnsto=n
+          CONFIG_PACKAGE_nlbwmon=n
+          CONFIG_PACKAGE_luci-app-nlbwmon=n
+          CONFIG_PACKAGE_luci-i18n-nlbwmon-zh-cn=n
+          CONFIG_PACKAGE_kmod-hwmon-pwmfan=n
           EOF
           make defconfig
           echo "=== selected target ==="
@@ -109,13 +108,20 @@ jobs:
           for p in luci uhttpd dropbear luci-theme-bootstrap \
                    luci-i18n-base-zh-cn \
                    luci-app-diskman luci-i18n-diskman-zh-cn \
-                   luci-app-ttyd luci-i18n-ttyd-zh-cn \
-                   luci-app-nlbwmon luci-i18n-nlbwmon-zh-cn; do
+                   luci-app-ttyd luci-i18n-ttyd-zh-cn; do
             grep -qx "CONFIG_PACKAGE_${p}=y" .config || { echo "FATAL: CONFIG_PACKAGE_${p} was NOT selected - abort build"; exit 1; }
             echo "OK: CONFIG_PACKAGE_${p}=y"
           done
+          echo "=== verify REMOVED packages are disabled ==="
+          for p in ddnsto luci-app-ddnsto nlbwmon luci-app-nlbwmon luci-i18n-nlbwmon-zh-cn kmod-hwmon-pwmfan; do
+            if grep -qx "CONFIG_PACKAGE_${p}=y" .config; then
+              echo "FATAL: CONFIG_PACKAGE_${p} is still enabled - abort build"
+              exit 1
+            fi
+          done
+          echo "OK: all removed packages are disabled"
           echo "=== selected custom packages (informational) ==="
-          grep -E '^(CONFIG_PACKAGE_(qmodem|luci-app-qmodem-next|kmod-qmi_wwan_q|luci-theme-argon|luci-theme-material|luci-theme-bootstrap|ddnsto|luci-app-ddnsto|nlbwmon|luci-app-nlbwmon|luci-lib-chartjs|kmod-aic8800-sdio|aic8800-sdio-firmware|rpcd-mod-ucode|kmod-hwmon-pwmfan|luci-app-diskman|luci-app-ttyd|ttyd|parted|e2fsprogs|dosfstools|ntfs-3g|luci-i18n-base-zh-cn))=' .config || true
+          grep -E '^(CONFIG_PACKAGE_(qmodem|luci-app-qmodem-next|kmod-qmi_wwan_q|luci-theme-argon|luci-theme-material|luci-theme-bootstrap|kmod-aic8800-sdio|aic8800-sdio-firmware|rpcd-mod-ucode|luci-app-diskman|luci-app-ttyd|ttyd|parted|e2fsprogs|dosfstools|ntfs-3g|luci-i18n-base-zh-cn))=' .config || true
 
       - name: Preset root password to admin
         run: |
@@ -212,9 +218,9 @@ jobs:
           echo "" >> release-note.md
           echo "分支: \`m28c-qmodem\` · 提交: \`${GITHUB_SHA:0:7}\` · 构建: #${GITHUB_RUN_NUMBER}" >> release-note.md
           echo "" >> release-note.md
-          echo "本次更新: 修复 shadow 字段损坏导致的 admin 登录失败；新增简体中文语言包并设为默认语言。" >> release-note.md
+          echo "本次更新: 移除已知不可用的 ddnsto、网络看板 (nlbwmon) 与 PWM 风扇调速插件；保留简体中文界面。" >> release-note.md
           echo "" >> release-note.md
-          echo "内置应用: LuCI 管理界面(默认简体中文)、磁盘管理 (diskman + parted/ntfs-3g)、TTYD 网页终端、带宽监控 (nlbwmon)、QModem (JS UI + qmi_wwan_q RawIP)、ddnsto、AIC8800 SDIO 驱动+固件、PWM 风扇调速、argon/bootstrap 主题。" >> release-note.md
+          echo "内置应用: LuCI 管理界面(默认简体中文)、磁盘管理 (diskman + parted/ntfs-3g)、TTYD 网页终端、QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、argon/bootstrap 主题。" >> release-note.md
           echo "" >> release-note.md
           echo "登录: 账号 \`root\` / 密码 \`admin\`（SSH 同样用 admin）。" >> release-note.md
           echo "" >> release-note.md

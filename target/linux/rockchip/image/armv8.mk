@@ -627,12 +627,10 @@ define Device/widora_mangopi-m28c
   DEVICE_VENDOR := Widora
   DEVICE_MODEL := MangoPi M28C
   DEVICE_PACKAGES := \
-	kmod-aic8800-sdio aic8800-sdio-firmware wpad-openssl kmod-hwmon-pwmfan \
+	kmod-aic8800-sdio aic8800-sdio-firmware wpad-openssl \
 	rpcd-mod-ucode \
 	qmodem luci-app-qmodem-next kmod-qmi_wwan_q \
-	luci-theme-argon luci-theme-material luci-theme-bootstrap \
-	ddnsto luci-app-ddnsto \
-	nlbwmon luci-app-nlbwmon luci-lib-chartjs
+	luci-theme-argon luci-theme-material luci-theme-bootstrap
 endef
 TARGET_DEVICES += widora_mangopi-m28c
 
