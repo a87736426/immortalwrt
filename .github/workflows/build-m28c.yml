@@ -1,6 +1,5 @@
-# Removed plugins: ddnsto, network board (nlbwmon), PWM fan speed control
-# Rebuild after plugin removal
-name: Build MangoPi M28C Firmware
+# FM350-dedicated build: QModem removed, luci-app-fm350 added
+name: Build MangoPi M28C Firmware (FM350 dedicated)
 
 on:
   workflow_dispatch:
@@ -10,7 +9,7 @@ on:
         type: boolean
         default: true
   push:
-    branches: [m28c-qmodem]
+    branches: [m28c-fm350]
     paths:
       - 'feeds.conf.default'
       - 'target/linux/rockchip/**'
@@ -40,6 +39,12 @@ jobs:
           sudo apt-get install -y build-essential clang flex bison g++ gawk \
             gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
             python3 python3-pyelftools python3-setuptools swig rsync unzip zlib1g-dev file wget curl
+          # Rust toolchain for fm350d backend (aarch64 musl static binary)
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          . "$HOME/.cargo/env"
+          rustup target add aarch64-unknown-linux-musl
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version && cargo --version && rustup target list --installed
 
       - name: Free disk space
         run: |
@@ -53,6 +58,15 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Fetch luci-app-fm350 source
+        run: |
+          rm -rf package/luci-app-fm350
+          git clone --depth 1 https://github.com/LianXia233/luci-app-fm350.git package/luci-app-fm350
+          echo "=== fm350 plugin fetched ==="
+          ls -la package/luci-app-fm350
+          test -f package/luci-app-fm350/Makefile && echo MAKEFILE_OK
+          test -f package/luci-app-fm350/rust/Cargo.toml && echo CARGO_OK
+
       - name: Configure target
         run: |
           cat > .config <<'EOF'
@@ -62,7 +76,7 @@ jobs:
           CONFIG_DEVEL=y
           CONFIG_VERSIONOPT=y
           CONFIG_VERSION_DIST="ImmortalWrt-M28C"
-          CONFIG_VERSION_CODE="m28c-qmodem"
+          CONFIG_VERSION_CODE="m28c-fm350"
           CONFIG_VERSION_REPO="https://github.com/a87736426/immortalwrt"
 
           # ---- Web admin UI (base) ----
@@ -90,13 +104,11 @@ jobs:
           CONFIG_PACKAGE_luci-app-ttyd=y
           CONFIG_PACKAGE_ttyd=y
 
-          # ---- Original custom packages ----
-          CONFIG_PACKAGE_qmodem=y
-          CONFIG_PACKAGE_qmodem_INCLUDE_vendor-qmi-wwan=y
-          CONFIG_PACKAGE_qmodem_USE_TOM_CUSTOMIZED_QUECTEL_CM=y
-          CONFIG_PACKAGE_qmodem_INCLUDE_ndisc6=y
-          CONFIG_PACKAGE_luci-app-qmodem-next=y
-          CONFIG_PACKAGE_luci-i18n-qmodem-next-zh-cn=y
+          # ---- FM350 dedicated: QModem removed (conflicts on same AT port / RNDIS NIC) ----
+          CONFIG_PACKAGE_qmodem=n
+          CONFIG_PACKAGE_luci-app-qmodem-next=n
+          CONFIG_PACKAGE_luci-i18n-qmodem-next-zh-cn=n
+          CONFIG_PACKAGE_luci-app-fm350=y
           CONFIG_PACKAGE_aic8800-sdio-firmware=y
           CONFIG_PACKAGE_kmod-aic8800-sdio=y
           # ---- Removed (known-unusable) plugins: explicitly disabled ----
@@ -114,12 +126,13 @@ jobs:
           for p in luci uhttpd dropbear luci-theme-bootstrap \
                    luci-i18n-base-zh-cn \
                    luci-app-diskman luci-i18n-diskman-zh-cn \
-                   luci-app-ttyd luci-i18n-ttyd-zh-cn; do
+                   luci-app-ttyd luci-i18n-ttyd-zh-cn \
+                   luci-app-fm350; do
             grep -qx "CONFIG_PACKAGE_${p}=y" .config || { echo "FATAL: CONFIG_PACKAGE_${p} was NOT selected - abort build"; exit 1; }
             echo "OK: CONFIG_PACKAGE_${p}=y"
           done
           echo "=== verify REMOVED packages are disabled ==="
-          for p in ddnsto luci-app-ddnsto nlbwmon luci-app-nlbwmon luci-i18n-nlbwmon-zh-cn kmod-hwmon-pwmfan; do
+          for p in ddnsto luci-app-ddnsto nlbwmon luci-app-nlbwmon luci-i18n-nlbwmon-zh-cn kmod-hwmon-pwmfan qmodem luci-app-qmodem-next; do
             if grep -qx "CONFIG_PACKAGE_${p}=y" .config; then
               echo "FATAL: CONFIG_PACKAGE_${p} is still enabled - abort build"
               exit 1
@@ -127,7 +140,7 @@ jobs:
           done
           echo "OK: all removed packages are disabled"
           echo "=== selected custom packages (informational) ==="
-          grep -E '^(CONFIG_PACKAGE_(qmodem|luci-app-qmodem-next|kmod-qmi_wwan_q|luci-theme-argon|luci-theme-material|luci-theme-bootstrap|kmod-aic8800-sdio|aic8800-sdio-firmware|rpcd-mod-ucode|luci-app-diskman|luci-app-ttyd|ttyd|parted|e2fsprogs|dosfstools|ntfs-3g|luci-i18n-base-zh-cn))=' .config || true
+          grep -E '^(CONFIG_PACKAGE_(luci-app-fm350|kmod-qmi_wwan_q|luci-theme-argon|luci-theme-material|luci-theme-bootstrap|kmod-aic8800-sdio|aic8800-sdio-firmware|rpcd-mod-ucode|luci-app-diskman|luci-app-ttyd|ttyd|parted|e2fsprogs|dosfstools|ntfs-3g|luci-i18n-base-zh-cn))=' .config || true
 
       - name: Preset root password to admin
         run: |
@@ -251,17 +264,21 @@ jobs:
             -name '*m28c*manifest*' -o \
             -name '*m28c*manifest.json' -o \
             -name 'sha256sums' \) -exec cp -v {} firmware/ \;
-          cp -v .config firmware/config.m28c-qmodem
+          cp -v .config firmware/config.m28c-fm350
           echo "=== firmware to upload ==="
           ls -lh firmware/
           test -n "$(find firmware -type f -name '*.img*' -print -quit)" || { echo "NO_FIRMWARE_IMAGE"; exit 1; }
           echo "=== FINAL CHECK: luci must be in .config ==="
           grep -qx 'CONFIG_PACKAGE_luci=y' .config && echo "LUCI_CONFIRMED" || { echo "FATAL: LUCI_MISSING"; exit 1; }
+          echo "=== FINAL CHECK: luci-app-fm350 must be in firmware manifest ==="
+          MANIFEST=$(find firmware -maxdepth 1 -type f -name '*m28c*manifest*' -print -quit)
+          [ -n "$MANIFEST" ] || { echo "FATAL: manifest missing"; exit 1; }
+          grep -qi 'luci-app-fm350' "$MANIFEST" && echo "FM350_PLUGIN_CONFIRMED" || { echo "FATAL: luci-app-fm350 NOT in firmware - abort"; exit 1; }
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: immortalwrt-m28c-qmodem-${{ github.run_number }}
+          name: immortalwrt-m28c-fm350-${{ github.run_number }}
           path: firmware/
           if-no-files-found: error
           retention-days: 90
@@ -270,11 +287,11 @@ jobs:
         run: |
           echo "### ImmortalWrt M28C (Rockchip RK3528)" > release-note.md
           echo "" >> release-note.md
-          echo "分支: \`m28c-qmodem\` · 提交: \`${GITHUB_SHA:0:7}\` · 构建: #${GITHUB_RUN_NUMBER}" >> release-note.md
+          echo "分支: \`m28c-fm350\` · 提交: \`${GITHUB_SHA:0:7}\` · 构建: #${GITHUB_RUN_NUMBER}" >> release-note.md
           echo "" >> release-note.md
-          echo "本次更新: 移除已知不可用的 ddnsto、网络看板 (nlbwmon) 与 PWM 风扇调速插件；移植 M28C 官方加固（关闭 PCIe 扫描、USB 常醒、wwan0 优化），FM350 与 FM650 两个 5G 模块均免设置自动拨号；修复 LuCI 默认语言为简体中文（zh_cn）。" >> release-note.md
+          echo "本次更新: FM350 专用版 —— 移除 QModem，改用 luci-app-fm350（Rust 后端 fm350d，AT 口独占 + RNDIS 静态地址/路由自愈），提供信号/锁频/锁小区/短信/AT 调试。注意: 此版仅支持 FM350-GL，FM650 无法拨号；建议配合项目提供的 patched 模组固件以获得完整 RNDIS 绑定。" >> release-note.md
           echo "" >> release-note.md
-          echo "内置应用: LuCI 管理界面(默认简体中文)、磁盘管理 (diskman + parted/ntfs-3g)、TTYD 网页终端、QModem (JS UI + qmi_wwan_q RawIP)、AIC8800 SDIO 驱动+固件、argon/bootstrap 主题。" >> release-note.md
+          echo "内置应用: LuCI 管理界面(默认简体中文)、磁盘管理 (diskman + parted/ntfs-3g)、TTYD 网页终端、luci-app-fm350 (fm350d)、AIC8800 SDIO 驱动+固件、argon/bootstrap 主题。" >> release-note.md
           echo "" >> release-note.md
           echo "登录: 账号 \`root\` / 密码 \`admin\`（SSH 同样用 admin）。" >> release-note.md
           echo "" >> release-note.md
@@ -284,8 +301,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: m28c-fw-${{ github.run_number }}
-          name: M28C 固件 #${{ github.run_number }}
+          tag_name: m28c-fm350-fw-${{ github.run_number }}
+          name: M28C 固件 FM350 专用版 #${{ github.run_number }}
           body_path: release-note.md
           files: firmware/*
           prerelease: true
